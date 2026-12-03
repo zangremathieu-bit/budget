@@ -754,6 +754,7 @@ nav button[aria-current="page"]{color:var(--ink)!important}
       <p class="note" style="margin:6px 0 0" id="antCount"></p>
     </div>
     <div class="actions" id="antAllWrap"><button class="btn primary" id="antAll">Salaire reçu : tout marquer reversé</button></div>
+    <div class="chips" id="antChips" style="margin-top:14px"></div>
     <h2>À reverser <span class="sub num" id="antTodoSum"></span></h2>
     <div class="list" id="antTodo"></div>
     <h2>Déjà reversé <span class="sub num" id="antDoneSum"></span></h2>
@@ -1284,7 +1285,7 @@ var SRC_START="2026-12";
 function ensureSources(k){
   var m=state[k]; if(!m||m.sources||k<SRC_START) return;
   var pm=state[shift(k,-1)]||(loadLocal(shift(k,-1)),state[shift(k,-1)]), ps=pm&&pm.sources&&pm.sources.find(function(x){return x.type==="salaire"});
-  var sal={id:uid(),type:"salaire",nature:"Salaire",montant:m.revenu||(ps?ps.montant:0)||(pm?pm.revenu:0)||0};
+  var sal={id:uid(),type:"salaire",nature:"Salaire",recu:false,montant:m.revenu||(ps?ps.montant:0)||(pm?pm.revenu:0)||0};
   m.sources=[sal];
   m.lignes.forEach(function(l){if(!l.source)l.source=sal.id});
   m.depenses.forEach(function(d){if(!d.source){var l=d.ligneId&&m.lignes.find(function(x){return x.id===d.ligneId});d.source=l?l.source:sal.id}});
@@ -1325,13 +1326,14 @@ function editSource(id,type){
   openSheet('<h3>'+(s?(bonus?"Modifier le bonus":"Salaire de "+labelOf(cur)):(bonus?"Nouveau bonus":"Salaire"))+'</h3>'+
     (bonus?'<label class="field"><span>Nature</span><input id="fN" list="fNl" value="'+esc(s?s.nature:"")+'" placeholder="Ex. Prime de bilan, 13ème mois" required><datalist id="fNl"><option>Prime de bilan</option><option>13ème mois</option><option>14ème mois</option><option>Prime de rendement</option><option>Gratification</option></datalist></label>':'')+
     '<label class="field"><span>Montant (F CFA)</span><input id="fA" inputmode="numeric" value="'+(s&&s.montant?fmt(s.montant):"")+'" required></label>'+
+    '<label class="switch"><input type="checkbox" id="fRc"'+((s?s.recu!==false:bonus)?" checked":"")+'>'+(bonus?"Déjà reçu":"Salaire déjà viré")+'</label>'+
     '<label class="field"><span>Reçu le (facultatif)</span><input id="fD" type="date" value="'+(s&&s.date?s.date:"")+'"></label>'+
     (!s&&bonus?'<label class="switch"><input type="checkbox" id="fIn">Ajouter aussi l’entrée d’argent dans mes avoirs</label><label class="field"><span>Sur le compte</span><select id="fAcc">'+accOptions(A.salaire||lastAcc())+'</select></label>':'')+
     (s?'<p class="note">Budgété : '+fmt(srcStats(s.id).budget)+' F · Dépensé : '+fmt(srcStats(s.id).spent)+' F</p>':''),
   function(){
     var a=parseAmt($("fA").value); if(!a){Anim.burst("Indiquez un montant.");return false}
     var nat=bonus?$("fN").value.trim():"Salaire"; if(!nat){Anim.burst("Indiquez la nature du bonus.");return false}
-    var o=s||{id:uid(),type:type}; o.nature=nat;o.montant=a;o.date=$("fD").value||"";
+    var o=s||{id:uid(),type:type}; o.nature=nat;o.montant=a;o.date=$("fD").value||"";o.recu=$("fRc").checked;
     if(!s) m.sources.push(o);
     if(!s&&bonus&&$("fIn")&&$("fIn").checked){A.mouvements.push({id:uid(),type:"entree",montant:a,compte:$("fAcc").value,libelle:nat,date:o.date||today.toISOString().slice(0,10),bonus:o.id});A.init=true;saveA()}
     setTimeout(function(){FX.confetti(innerWidth/2,innerHeight*.3,{n:bonus?40:20,spread:1.4});Anim.burst(s?"Rubrique mise à jour":bonus?"Bonus ajouté":"Salaire enregistré",{type:"ok",bounce:!s,sound:bonus&&!s?"fanfare":"coin",sub:"<b>"+fmt(a)+"</b> F · "+esc(nat)})},60);
@@ -1349,7 +1351,7 @@ function srcBody(id){
   var ls=m.lignes.filter(function(l){return l.source===s.id}), todo=ls.filter(function(l){return !l.paye}), done=ls.filter(function(l){return l.paye});
   var hb=m.depenses.filter(function(d){return d.source===s.id&&!(d.ligneId&&m.lignes.some(function(x){return x.id===d.ligneId}))});
   return '<div class="sd-head'+(b?" b":"")+'"><div class="src-t" style="color:#fff">'+(b?"🎁 Prime / bonus":"💼 Salaire")+'</div>'+
-    '<div class="src-n">'+esc(b?s.nature:"Salaire de "+labelOf(cur))+'</div>'+
+    '<div class="src-n">'+esc(b?s.nature:"Salaire de "+labelOf(cur))+(s.recu===false?' · ⏳ pas encore viré':(s.date?' · reçu le '+esc(new Date(s.date+"T12:00").toLocaleDateString("fr-FR",{day:"numeric",month:"short"})):''))+'</div>'+
     '<div class="src-m num">'+fmt(st.montant)+'<small style="color:rgba(255,255,255,.8)">F CFA</small></div>'+
     '<div class="src-k"><div><span>Budgété</span><b class="num">'+fmt(st.budget)+'</b></div><div><span>Dépensé</span><b class="num">'+fmt(st.spent)+'</b></div><div><span>'+(reste<0?"Dépassé":"Reste")+'</span><b class="num '+(reste<0?"neg":"pos")+'">'+fmt(Math.abs(reste))+'</b></div></div>'+
     gaugeHTML("sd:"+s.id,st.spent,st.montant,false,true)+
@@ -1377,7 +1379,7 @@ function renderSources(m){
     var pct=st.montant?Math.round(st.spent/st.montant*100):0;
     return '<button class="stile'+(b?" b":"")+'" data-srcopen="'+s.id+'" data-ak="zoom"><span class="st-c">'+n+' ligne'+(n>1?"s":"")+'</span><span class="st-t">'+(b?"🎁 Prime":"💼 Salaire")+'</span>'+
       '<span class="st-n">'+esc(b?s.nature:labelOf(cur))+'</span><span class="st-m num">'+fmt(st.montant)+' F</span>'+
-      '<span class="st-d num'+(dispo<0?" neg":"")+'">'+(dispo<0?"Dépassé de "+fmt(-dispo):"Reste "+fmt(dispo))+' F</span>'+
+      '<span class="st-d num'+(dispo<0?" neg":"")+'">'+(s.recu===false?"⏳ En attente de virement · ":"")+(dispo<0?"Dépassé de "+fmt(-dispo):"Reste "+fmt(dispo))+' F</span>'+
       '<span class="st-g"><i class="'+(pct>100?"over":"")+'" style="width:'+Math.min(pct,100)+'%"></i></span></button>';
   }).join("")+'<button class="stile-add" id="bonusTile"><b>+</b>Ajouter une prime</button></div>';
   if(orphan.length) html+='<div class="src" style="margin-top:12px"><div class="src-h"><div class="src-t">Sans rubrique</div></div><div class="list">'+orphan.map(function(l){return rowHTML(m,l)}).join("")+'</div></div>';
@@ -1561,7 +1563,7 @@ function salaryIn(){
     var acc=$("fFrom").value;
     A.mouvements.push({id:uid(),type:"entree",montant:a,compte:acc,libelle:"Salaire",date:$("fD").value||todayStr,salaire:true});
     A.salaire=acc; A.init=true; saveA();
-    if($("fRv").checked){m.revenu=a;if(m.sources){var ss=m.sources.find(function(x){return x.type==="salaire"});if(ss){ss.montant=a;ss.date=$("fD").value||""}}}
+    if($("fRv").checked){m.revenu=a;if(m.sources){var ss=m.sources.find(function(x){return x.type==="salaire"});if(ss){ss.montant=a;ss.date=$("fD").value||"";ss.recu=true}}}
     var nRev=0, sum=0;
     if($("fRb")&&$("fRb").checked){var now=new Date().toISOString(),keys={};
       allAnt().forEach(function(x){if(!x.d.reverse){x.d.reverse=true;x.d.dateReverse=now;x.d.revDe=acc;keys[x.k]=1;nRev++;sum+=x.d.montant}});
@@ -1588,9 +1590,10 @@ function renderDash(m,t){
   FX.count($("kSpent"),t.spent,"<small>F</small>");
   var left=t.plan-t.paid; FX.count($("kLeft"),Math.abs(left),"<small>F</small>");
   $("kLeftBox").classList.toggle("neg",left<0); $("kLeftBox").querySelector("span").textContent=left<0?"Budget dépassé de":"Reste à dépenser";
-  var inc=m.sources?m.sources.reduce(function(a,x){return a+(x.montant||0)},0):m.revenu;
-  $("kInc").previousElementSibling.textContent=m.sources?"Salaire + bonus":"Revenus reçus";
-  if(inc){FX.count($("kInc"),inc,"<small>F</small>");$("kIncHint").textContent="Après budget : "+fmt(inc-t.plan-t.extra)+" F";}
+  var inc=m.sources?m.sources.reduce(function(a,x){return a+(x.recu===false?0:(x.montant||0))},0):m.revenu;
+  var wait=m.sources?m.sources.reduce(function(a,x){return a+(x.recu===false?(x.montant||0):0)},0):0;
+  $("kInc").previousElementSibling.textContent=m.sources?"Reçu (salaire + primes)":"Revenus reçus";
+  if(inc||wait){FX.count($("kInc"),inc,"<small>F</small>");$("kIncHint").textContent=wait?"Attendu : "+fmt(wait)+" F":"Après budget : "+fmt(inc-t.plan-t.extra)+" F";}
   else if(m.revenu){FX.count($("kInc"),m.revenu,"<small>F</small>");$("kIncHint").textContent="Après budget : "+fmt(m.revenu-t.plan-t.extra)+" F"}
   else{$("kInc").textContent="—";$("kIncHint").textContent="Via « Salaire reçu » ›"}
   // barres par catégorie
@@ -1709,8 +1712,16 @@ function allAnt(){
   return r;
 }
 function antLeft(){return allAnt().filter(function(x){return !x.d.reverse}).reduce(function(s,x){return s+x.d.montant},0)}
+var antF="";
+function srcOfDep(k,d){if(d.source)return d.source;var l=d.ligneId&&state[k].lignes.find(function(x){return x.id===d.ligneId});return l&&l.source||""}
 function renderAnt(){
-  var all=allAnt(), todo=all.filter(function(x){return !x.d.reverse}), done=all.filter(function(x){return x.d.reverse});
+  var all0=allAnt(), ids={};
+  all0.forEach(function(x){var sid=srcOfDep(x.k,x.d);ids[sid||"_"]=1});
+  if(antF&&!ids[antF])antF="";
+  $("antChips").innerHTML=Object.keys(ids).length>1?'<button class="chip'+(antF?"":" on")+'" data-antf="">Tout</button>'+Object.keys(ids).map(function(id){
+    var f=srcFind(id), n=id==="_"?"Autres (avant déc.)":f?(f.s.type==="salaire"?"Salaire "+labelOf(f.k):"🎁 "+f.s.nature):"?";
+    return '<button class="chip'+(antF===id?" on":"")+'" data-antf="'+id+'">'+esc(n)+'</button>'}).join(""):"";
+  var all=antF?all0.filter(function(x){return (srcOfDep(x.k,x.d)||"_")===antF}):all0, todo=all.filter(function(x){return !x.d.reverse}), done=all.filter(function(x){return x.d.reverse});
   var sum=function(a){return a.reduce(function(s,x){return s+x.d.montant},0)};
   var st=sum(todo);
   FX.count($("antBig"),st,"<small>F CFA</small>"); $("antBig").classList.toggle("zero",st===0);
@@ -1721,7 +1732,7 @@ function renderAnt(){
   var row=function(x){var d=x.d, dt=d.date?new Date(d.date+"T12:00").toLocaleDateString("fr-FR",{day:"numeric",month:"short",year:"numeric"}):labelOf(x.k);
     var l=d.ligneId&&state[x.k].lignes.find(function(y){return y.id===d.ligneId});
     return '<div class="row'+(d.reverse?" done":"")+'" data-ak="right"><button class="check'+(d.reverse?" on":"")+'" data-rev="'+x.k+'|'+d.id+'" aria-label="'+(d.reverse?"Marquer comme non reversée":"Marquer comme reversée")+' : '+esc(d.libelle)+'">'+(d.reverse?CHECK:"")+'</button>'+
-      '<div class="main"><div class="name">'+esc(d.libelle||"Dépense")+'</div><div class="meta">'+esc(dt)+' · '+(l?esc(l.libelle):"Hors budget")+(d.compte?' · payé avec '+esc(accName(d.compte)):'')+(d.reverse&&d.dateReverse?' · reversée le '+new Date(d.dateReverse).toLocaleDateString("fr-FR",{day:"numeric",month:"short"}):'')+'</div></div>'+
+      '<div class="main"><div class="name">'+esc(d.libelle||"Dépense")+(function(){var f=srcFind(srcOfDep(x.k,d));return f?' <span class="srctag'+(f.s.type!=="salaire"?" b":"")+'">'+esc(f.s.type==="salaire"?"Salaire":f.s.nature)+'</span>':''})()+'</div><div class="meta">'+esc(dt)+' · '+(l?esc(l.libelle):"Hors budget")+(d.compte?' · payé avec '+esc(accName(d.compte)):'')+(d.reverse&&d.dateReverse?' · reversée le '+new Date(d.dateReverse).toLocaleDateString("fr-FR",{day:"numeric",month:"short"}):'')+'</div></div>'+
       '<div class="amt num">'+fmt(d.montant)+'</div></div>'};
   $("antTodo").innerHTML=todo.length?todo.map(row).join(""):'<div class="empty">Aucune dépense anticipée en attente. Cochez « Dépense anticipée » en notant une dépense.</div>';
   $("antDone").innerHTML=done.length?done.slice().reverse().map(row).join(""):'<div class="empty">Les dépenses reversées apparaîtront ici.</div>';
@@ -2024,9 +2035,10 @@ document.addEventListener("visibilitychange",function(){
 
 /* ---------- Actions ---------- */
 document.addEventListener("click",function(e){
-  var t=e.target.closest("[data-srcopen],[data-srced],[data-srcadd],[data-chk],[data-sp],[data-antd],[data-antl],[data-rev],[data-goto],[data-acc],[data-mv],[data-tcat],[data-ln],[data-dep],[data-ach],nav button");
+  var t=e.target.closest("[data-antf],[data-srcopen],[data-srced],[data-srcadd],[data-chk],[data-sp],[data-antd],[data-antl],[data-rev],[data-goto],[data-acc],[data-mv],[data-tcat],[data-ln],[data-dep],[data-ach],nav button");
   if(!t) return;
   if(form.dataset.panel==="src"&&form.contains(t)&&(t.dataset.srced||t.dataset.srcadd||t.dataset.ln||t.dataset.sp||t.dataset.dep)) backTo=form.dataset.src;
+  if(t.dataset.antf!=null){antF=t.dataset.antf;FX.play("toggle");render();return}
   if(t.dataset.srcopen){srcDetail(t.dataset.srcopen);return}
   if(t.dataset.srced){editSource(t.dataset.srced);return}
   if(t.dataset.srcadd){editLine(null,t.dataset.srcadd);return}
@@ -2115,7 +2127,7 @@ $("prepareNext").onclick=function(){
       state[nk]=blank(); created=true;
       state[nk].revenu=m.revenu||0;
       var nsal=null;
-      if(nk>=SRC_START){var os=(m.sources||[]).find(function(x){return x.type==="salaire"});nsal={id:uid(),type:"salaire",nature:"Salaire",montant:os?os.montant:(m.revenu||0)};state[nk].sources=[nsal]}
+      if(nk>=SRC_START){var os=(m.sources||[]).find(function(x){return x.type==="salaire"});nsal={id:uid(),type:"salaire",nature:"Salaire",recu:false,montant:os?os.montant:(m.revenu||0)};state[nk].sources=[nsal]}
       m.lignes.forEach(function(l){if(l.recurrent!==false) state[nk].lignes.push({id:uid(),libelle:l.libelle,prevu:l.prevu,cat:l.cat,recurrent:true,paye:false,source:nsal?nsal.id:undefined,compte:l.compte||"",vers:l.vers||""})});
     }
     var n=0;
@@ -2206,6 +2218,27 @@ loadLocal(cur);
 $("privNote").textContent="Toutes vos données restent dans ce téléphone, dans le navigateur qui ouvre ce fichier. Rien n’est envoyé sur Internet, même quand l’application est installée. Pensez à exporter une sauvegarde chaque mois : si vous effacez les données du navigateur, elles seraient perdues.";
 Anim.init({colors:{primary:"#5c9df5",navy:"#ececec",sky:"#2b2b2b",accent:"#5c9df5",ok:"#4caf50",danger:"#f44336",soft:"#333333"}});
 setView("budget",true); render(); renderBackup(); movePill("budget",true);
+(function migrPrimes(){
+  if(lsGet("budget:migPrimes1")) return;
+  var dk="2026-12", m=state[dk]; if(!m){lsSet("budget:migPrimes1","1");return}
+  ensureSources(dk);
+  var sal=m.sources.find(function(x){return x.type==="salaire"});
+  if(sal&&!A.mouvements.some(function(v){return v.salaire&&(v.date||"").slice(0,7)===dk})) sal.recu=false;
+  var touched={}; touched[dk]=1;
+  [[/13\s*(e|è|ème|eme)/i,"13ème mois"],[/14\s*(e|è|ème|eme)/i,"14ème mois"]].forEach(function(p){
+    var re=p[0], lines=[];
+    Object.keys(state).forEach(function(k){state[k].lignes.forEach(function(l){if(re.test(l.libelle))lines.push({k:k,l:l})})});
+    var mv=A.mouvements.find(function(v){return v.type==="entree"&&re.test(v.libelle||"")});
+    if(!lines.length&&!mv) return;
+    var bo=m.sources.find(function(x){return x.type!=="salaire"&&re.test(x.nature)});
+    if(!bo){bo={id:uid(),type:"bonus",nature:p[1],montant:mv?mv.montant:lines[0].l.prevu,date:mv?mv.date:"",recu:!!mv};m.sources.push(bo)}
+    lines.forEach(function(x){x.l.source=bo.id;touched[x.k]=1;
+      Object.keys(state).forEach(function(k){state[k].depenses.forEach(function(d){if(d.ligneId===x.l.id){d.source=bo.id;touched[k]=1}})})});
+  });
+  Object.keys(touched).forEach(save);
+  lsSet("budget:migPrimes1","1");
+  dashSig=""; render();
+})();
 renderPin();
 if(PIN.hash) lkShow("unlock");
 FX.splash().then(function(){animateGauges(true);FX.enter($("stage"),80)});
