@@ -633,6 +633,35 @@ nav button[aria-current="page"]{color:var(--ink)!important}
 .srcpick-l.req{color:var(--red);font-weight:600}
 .srctag{display:inline-block;font-size:.7rem;font-weight:600;padding:1px 7px;border-radius:9px;margin-left:4px;background:rgba(92,157,245,.18);color:var(--accent)}
 .srctag.b{background:rgba(176,0,200,.2);color:#d86ae6}
+
+/* ===== Rubriques compactes ===== */
+.srcgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+.stile{position:relative;display:flex;flex-direction:column;gap:2px;text-align:left;padding:11px 12px 12px;border-radius:12px;min-height:112px;color:#fff;
+  border:none;background:linear-gradient(135deg,#3d7fe0,#2a5fb0);box-shadow:0 3px 0 #1d4583;overflow:hidden}
+.stile.b{background:linear-gradient(135deg,#b31fc7,#7a1490);box-shadow:0 3px 0 #520d61}
+.stile:active{transform:translateY(3px);box-shadow:none}
+.stile .st-t{font-size:.72rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;opacity:.85}
+.stile .st-n{font-size:.95rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stile .st-m{font-size:1.2rem;font-weight:700;margin-top:auto}
+.stile .st-d{font-size:.75rem;opacity:.9}
+.stile .st-d.neg{color:#ffd0c8;font-weight:700}
+.stile .st-g{height:5px;border-radius:3px;background:rgba(255,255,255,.25);margin-top:6px;overflow:hidden}
+.stile .st-g i{display:block;height:100%;background:#fff;border-radius:3px}
+.stile .st-g i.over{background:#ff8a80}
+.stile .st-c{position:absolute;right:10px;top:10px;font-size:.72rem;background:rgba(0,0,0,.22);padding:2px 7px;border-radius:9px}
+.stile-add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:112px;border-radius:12px;
+  border:1.5px dashed #b000c8;background:rgba(176,0,200,.08);color:#d86ae6;font:500 .95rem Roboto,sans-serif}
+.stile-add b{font-size:1.8rem;font-weight:400;line-height:1}
+.stile-add:active{transform:translateY(2px)}
+#bonusAdd{display:none}
+.sd-head{border-radius:14px;padding:14px;color:#fff;background:linear-gradient(135deg,#3d7fe0,#2a5fb0);margin-bottom:6px}
+.sd-head.b{background:linear-gradient(135deg,#b31fc7,#7a1490)}
+.sd-head .src-k div{background:rgba(0,0,0,.2)}
+.sd-head .src-k span{color:rgba(255,255,255,.8)}
+.sd-head .src-k b.pos{color:#c8ffd6} .sd-head .src-k b.neg{color:#ffd0c8}
+.sd-head .gauge .pct{color:#fff}
+.sd-head .gauge .track{background:rgba(255,255,255,.25)}
+.sheet .src-sub{padding:14px 2px 6px}
 </style>
 </head>
 <body>
@@ -655,6 +684,8 @@ nav button[aria-current="page"]{color:var(--ink)!important}
         <div class="kpi k-left" id="kLeftBox"><span>Reste à dépenser</span><b class="num" id="kLeft">0</b></div>
         <button class="kpi" data-goto="avoirs"><span>Revenus reçus</span><b class="num" id="kInc">—</b><div class="hint" id="kIncHint">Via « Salaire reçu » ›</div></button>
       </div>
+    <div id="srcWrap" class="hidden"><h2 style="margin-top:18px">Mes rubriques <span class="sub num" id="srcSum"></span></h2><div class="srcs" id="srcList"></div>
+      <button class="bonus-add" id="bonusAdd">🎁 Ajouter un bonus / une prime</button></div>
       <div class="dcard">
         <div class="dhead"><h3>Par catégorie ce mois</h3><span class="lgd"><i class="b"></i>Budget<i class="s"></i>Dépensé</span></div>
         <div id="catBars"></div>
@@ -668,8 +699,6 @@ nav button[aria-current="page"]{color:var(--ink)!important}
       <button class="avbox hidden" id="avBox" data-goto="avoirs"><span>Mes avoirs aujourd’hui</span><b class="num" id="avBoxSum">0 F</b></button>
       <button class="antbox hidden" id="antBox" data-goto="anticipees"><span>Dépenses anticipées à reverser</span><b class="num" id="antBoxSum">0 F</b></button>
     </div>
-    <div id="srcWrap" class="hidden"><h2>Mes rubriques <span class="sub num" id="srcSum"></span></h2><div class="srcs" id="srcList"></div>
-      <button class="bonus-add" id="bonusAdd">🎁 Ajouter un bonus / une prime</button></div>
     <div id="flatWrap">
     <h2>Encore à payer <span class="sub num" id="todoSum"></span></h2>
     <div class="list" id="todoList"></div>
@@ -1313,6 +1342,29 @@ function editSource(id,type){
     m.sources=m.sources.filter(function(x){return x!==s});
   }:null, "Bonus supprimé (ses lignes passent sur le salaire)");
 }
+var backTo=null;
+function srcBody(id){
+  var m=M(), s=m.sources&&m.sources.find(function(x){return x.id===id}); if(!s) return '<div class="empty">Rubrique introuvable.</div>';
+  var st=srcStats(s.id), b=s.type!=="salaire", libre=st.montant-st.budget, reste=st.montant-st.spent;
+  var ls=m.lignes.filter(function(l){return l.source===s.id}), todo=ls.filter(function(l){return !l.paye}), done=ls.filter(function(l){return l.paye});
+  var hb=m.depenses.filter(function(d){return d.source===s.id&&!(d.ligneId&&m.lignes.some(function(x){return x.id===d.ligneId}))});
+  return '<div class="sd-head'+(b?" b":"")+'"><div class="src-t" style="color:#fff">'+(b?"🎁 Prime / bonus":"💼 Salaire")+'</div>'+
+    '<div class="src-n">'+esc(b?s.nature:"Salaire de "+labelOf(cur))+'</div>'+
+    '<div class="src-m num">'+fmt(st.montant)+'<small style="color:rgba(255,255,255,.8)">F CFA</small></div>'+
+    '<div class="src-k"><div><span>Budgété</span><b class="num">'+fmt(st.budget)+'</b></div><div><span>Dépensé</span><b class="num">'+fmt(st.spent)+'</b></div><div><span>'+(reste<0?"Dépassé":"Reste")+'</span><b class="num '+(reste<0?"neg":"pos")+'">'+fmt(Math.abs(reste))+'</b></div></div>'+
+    gaugeHTML("sd:"+s.id,st.spent,st.montant,false,true)+
+    '<div style="font-size:.8rem;margin-top:6px;opacity:.9">'+(libre<0?"Sur-budgété de "+fmt(-libre)+" F":"Non alloué : "+fmt(libre)+" F")+'</div></div>'+
+    '<div class="src-sub">Encore à payer · '+fmt(todo.reduce(function(a,l){return a+l.prevu},0))+' F</div>'+
+    '<div class="list">'+(todo.length?todo.map(function(l){return rowHTML(m,l)}).join(""):'<div class="empty">Rien à payer.</div>')+'</div>'+
+    (done.length?'<div class="src-sub">Déjà payé · '+fmt(done.reduce(function(a,l){return a+l.prevu},0))+' F</div><div class="list">'+done.map(function(l){return rowHTML(m,l)}).join("")+'</div>':'')+
+    (hb.length?'<div class="src-sub">Dépenses hors budget · '+fmt(hb.reduce(function(a,d){return a+d.montant},0))+' F</div><div class="list">'+hb.map(function(d){return '<div class="row"><button class="main" data-dep="'+d.id+'"><div class="name">'+esc(d.libelle||"Dépense")+'</div><div class="meta">'+esc(d.date||"")+(d.compte?' · '+esc(accName(d.compte)):'')+'</div></button><div class="amt num">'+fmt(d.montant)+'</div></div>'}).join("")+'</div>':'');
+}
+function srcDetail(id){
+  backTo=null;
+  openPanel('<div id="sdBody">'+srcBody(id)+'</div>',
+    '<button type="button" class="btn" data-srced="'+id+'">Modifier</button><button type="button" class="btn primary" data-srcadd="'+id+'">+ Nouvelle dépense</button>');
+  form.dataset.panel="src"; form.dataset.src=id;
+}
 function renderSources(m){
   var on=!!m.sources; $("srcWrap").classList.toggle("hidden",!on); $("flatWrap").classList.toggle("hidden",on);
   if(!on) return;
@@ -1320,20 +1372,15 @@ function renderSources(m){
   $("srcSum").textContent=fmt(tot)+" F";
   var known={}; m.sources.forEach(function(s){known[s.id]=1});
   var orphan=m.lignes.filter(function(l){return !known[l.source]});
-  var html=m.sources.map(function(s){
-    var st=srcStats(s.id), b=s.type!=="salaire", libre=st.montant-st.budget, reste=st.montant-st.spent;
-    var ls=m.lignes.filter(function(l){return l.source===s.id}), todo=ls.filter(function(l){return !l.paye}), done=ls.filter(function(l){return l.paye});
-    return '<div class="src'+(b?" bonus":"")+'" data-ak="up"><button class="src-h" data-srced="'+s.id+'"><div class="src-t">'+(b?"🎁 Bonus":"💼 Salaire")+'<span class="ed">Modifier ›</span></div>'+
-      (b?'<div class="src-n">'+esc(s.nature)+'</div>':'')+
-      '<div class="src-m num">'+fmt(st.montant)+'<small>F CFA</small></div>'+
-      '<div class="src-k"><div><span>Budgété</span><b class="num">'+fmt(st.budget)+'</b></div><div><span>Dépensé</span><b class="num">'+fmt(st.spent)+'</b></div><div><span>'+(libre<0?"Sur-budgété":"Non alloué")+'</span><b class="num '+(libre<0?"neg":"pos")+'">'+fmt(Math.abs(libre))+'</b></div></div>'+
-      gaugeHTML("src:"+s.id,st.spent,st.montant,false,true)+'</button>'+
-      (todo.length?'<div class="src-sub">Encore à payer · '+fmt(todo.reduce(function(a,l){return a+l.prevu},0))+' F</div><div class="list">'+todo.map(function(l){return rowHTML(m,l)}).join("")+'</div>':'')+
-      (done.length?'<div class="src-sub">Déjà payé · '+fmt(done.reduce(function(a,l){return a+l.prevu},0))+' F</div><div class="list">'+done.map(function(l){return rowHTML(m,l)}).join("")+'</div>':'')+
-      (!ls.length?'<div class="empty">Aucune dépense prévue. Reste à répartir : '+fmt(reste)+' F</div>':'')+
-      '<button class="src-add" data-srcadd="'+s.id+'"><b>+</b> Nouvelle dépense</button></div>';
-  }).join("");
-  if(orphan.length) html+='<div class="src"><div class="src-h"><div class="src-t">Sans rubrique</div></div><div class="list">'+orphan.map(function(l){return rowHTML(m,l)}).join("")+'</div></div>';
+  var html='<div class="srcgrid">'+m.sources.map(function(s){
+    var st=srcStats(s.id), b=s.type!=="salaire", dispo=st.montant-st.spent, n=m.lignes.filter(function(l){return l.source===s.id}).length;
+    var pct=st.montant?Math.round(st.spent/st.montant*100):0;
+    return '<button class="stile'+(b?" b":"")+'" data-srcopen="'+s.id+'" data-ak="zoom"><span class="st-c">'+n+' ligne'+(n>1?"s":"")+'</span><span class="st-t">'+(b?"🎁 Prime":"💼 Salaire")+'</span>'+
+      '<span class="st-n">'+esc(b?s.nature:labelOf(cur))+'</span><span class="st-m num">'+fmt(st.montant)+' F</span>'+
+      '<span class="st-d num'+(dispo<0?" neg":"")+'">'+(dispo<0?"Dépassé de "+fmt(-dispo):"Reste "+fmt(dispo))+' F</span>'+
+      '<span class="st-g"><i class="'+(pct>100?"over":"")+'" style="width:'+Math.min(pct,100)+'%"></i></span></button>';
+  }).join("")+'<button class="stile-add" id="bonusTile"><b>+</b>Ajouter une prime</button></div>';
+  if(orphan.length) html+='<div class="src" style="margin-top:12px"><div class="src-h"><div class="src-t">Sans rubrique</div></div><div class="list">'+orphan.map(function(l){return rowHTML(m,l)}).join("")+'</div></div>';
   $("srcList").innerHTML=html;
 }
 
@@ -1600,6 +1647,7 @@ function render(){
   renderDash(m,t);
 
   renderSources(m);
+  if(dlg.open&&form.dataset.panel==="src"&&$("sdBody")){$("sdBody").innerHTML=srcBody(form.dataset.src);form.querySelectorAll("#sdBody .fill[data-g]").forEach(function(el){el.style.width=el.dataset.w+"%"})}
   // Lignes
   var todo=m.lignes.filter(function(l){return !l.paye}), done=m.lignes.filter(function(l){return l.paye});
   $("todoSum").textContent=fmt(todo.reduce(function(a,l){return a+l.prevu},0))+" F";
@@ -1706,7 +1754,7 @@ function rowHTML(m,l){
 var dlg=$("dlg"), form=$("dlgForm");
 function catOptions(sel){return CATS.map(function(c){return '<option'+(c===sel?" selected":"")+'>'+esc(c)+'</option>'}).join("")}
 function openPanel(html,actions){
-  if(dlg.open) dlg.close();
+  if(dlg.open) dlg.close(); form.dataset.panel="";
   form.innerHTML=html+'<div class="actions">'+actions+'</div>';
   form.onsubmit=function(e){e.preventDefault()};
   lockScroll(); form.scrollTop=0; FX.sheetOpen(dlg); $("fab").classList.add("open");
@@ -1742,7 +1790,7 @@ function lineDetail(id){
   $("dtSpend").onclick=function(){quickSpend(l.id)};
 }
 function openSheet(html,onSave,onDelete,delMsg){
-  if(dlg.open) dlg.close();
+  if(dlg.open) dlg.close(); form.dataset.panel="";
   form.innerHTML=html+'<div class="actions">'+(onDelete?'<button type="button" class="btn danger" id="dDel">Supprimer</button>':'')+
     '<button type="button" class="btn" id="dCancel">Annuler</button><button type="submit" class="btn primary">Enregistrer</button></div>';
   form.onsubmit=function(e){e.preventDefault(); if(onSave()!==false){FX.sheetClose(dlg,true);commit()}};
@@ -1873,7 +1921,8 @@ function lockScroll(){if(document.documentElement.classList.contains("sheet-lock
   var b=document.body.style;b.position="fixed";b.top=(-lockY)+"px";b.left="0";b.right="0";b.width="100%"}
 function unlockScroll(){if(!document.documentElement.classList.contains("sheet-lock"))return;document.documentElement.classList.remove("sheet-lock");
   var b=document.body.style;b.position=b.top=b.left=b.right=b.width="";scrollTo(0,lockY)}
-dlg.addEventListener("close",function(){$("fab").classList.remove("open");unlockScroll()});
+dlg.addEventListener("close",function(){if(dlg.open)return;$("fab").classList.remove("open");unlockScroll();
+  if(backTo){var bt=backTo;backTo=null;setTimeout(function(){if(!dlg.open)srcDetail(bt)},120)}});
 $("sheetClose").onclick=function(){FX.sheetClose(dlg)};
 dlg.addEventListener("cancel",function(e){e.preventDefault();FX.sheetClose(dlg)});
 dlg.addEventListener("click",function(e){if(e.target===dlg)FX.sheetClose(dlg)});
@@ -1975,8 +2024,10 @@ document.addEventListener("visibilitychange",function(){
 
 /* ---------- Actions ---------- */
 document.addEventListener("click",function(e){
-  var t=e.target.closest("[data-srced],[data-srcadd],[data-chk],[data-sp],[data-antd],[data-antl],[data-rev],[data-goto],[data-acc],[data-mv],[data-tcat],[data-ln],[data-dep],[data-ach],nav button");
+  var t=e.target.closest("[data-srcopen],[data-srced],[data-srcadd],[data-chk],[data-sp],[data-antd],[data-antl],[data-rev],[data-goto],[data-acc],[data-mv],[data-tcat],[data-ln],[data-dep],[data-ach],nav button");
   if(!t) return;
+  if(form.dataset.panel==="src"&&form.contains(t)&&(t.dataset.srced||t.dataset.srcadd||t.dataset.ln||t.dataset.sp||t.dataset.dep)) backTo=form.dataset.src;
+  if(t.dataset.srcopen){srcDetail(t.dataset.srcopen);return}
   if(t.dataset.srced){editSource(t.dataset.srced);return}
   if(t.dataset.srcadd){editLine(null,t.dataset.srcadd);return}
   if(t.dataset.chk){var l=M().lignes.find(function(x){return x.id===t.dataset.chk});if(l){var c=FX.centerOf(t);l.paye=!l.paye;justId=l.id;
@@ -2078,6 +2129,7 @@ $("prepareNext").onclick=function(){
 };
 $("avSalary").onclick=salaryIn;
 $("bonusAdd").onclick=function(){editSource(null,"bonus")};
+document.addEventListener("click",function(e){if(e.target.closest("#bonusTile"))editSource(null,"bonus")});
 $("avTransfer").onclick=function(){editMove("virement")};
 $("avIn").onclick=function(){editMove("entree")};
 $("avOut").onclick=function(){editMove("sortie")};
