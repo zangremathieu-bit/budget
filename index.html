@@ -591,6 +591,48 @@ nav button[aria-current="page"]{color:var(--ink)!important}
 #fx-splash b{font-family:Roboto,sans-serif!important;font-weight:500!important}
 .tag.ant{background:var(--red-soft);color:var(--red)} .tag.rev{background:var(--green-soft);color:var(--green)}
 .up-ic{background:var(--surface2)!important}
+
+/* ===== Rubriques Salaire / Bonus ===== */
+.srcs{display:grid;gap:16px;margin-top:8px}
+.src{border-radius:14px;background:var(--surface);border:1px solid var(--line);overflow:hidden}
+.src-h{display:block;width:100%;text-align:left;border:none;padding:14px 14px 12px;color:var(--ink);
+  background:linear-gradient(135deg,rgba(92,157,245,.22),rgba(92,157,245,.05));border-bottom:1px solid var(--line)}
+.src.bonus .src-h{background:linear-gradient(135deg,rgba(176,0,200,.24),rgba(176,0,200,.05))}
+.src-h:active{filter:brightness(1.15)}
+.src-t{display:flex;align-items:center;gap:8px;font-size:.78rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.src.bonus .src-t{color:#d86ae6}
+.src-t .ed{margin-left:auto;font-size:.75rem;letter-spacing:0;text-transform:none;font-weight:500;color:var(--muted)}
+.src-n{font-size:1.05rem;font-weight:500;margin-top:2px}
+.src-m{font-size:1.8rem;font-weight:700;line-height:1.1;margin-top:2px}
+.src-m small{font-size:.5em;font-weight:500;color:var(--muted);margin-left:4px}
+.src-k{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+.src-k div{background:rgba(0,0,0,.18);border-radius:8px;padding:6px 8px}
+.src-k span{display:block;font-size:.7rem;color:var(--muted)}
+.src-k b{font-size:.92rem}
+.src-k b.neg{color:var(--red)} .src-k b.pos{color:var(--green)}
+.src .gauge{padding-left:0;margin-top:10px}
+.src .list{border:none!important;border-radius:0!important}
+.src-add{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;border:none;border-top:1px dashed var(--line);
+  background:transparent;color:var(--accent);font:500 1rem Roboto,sans-serif}
+.src.bonus .src-add{color:#d86ae6}
+.src-add b{font-size:1.4rem;font-weight:400}
+.src-add:active{background:rgba(255,255,255,.05)}
+.src-sub{padding:8px 14px 4px;font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.bonus-add{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:56px;border-radius:14px;margin-top:4px;
+  border:1.5px dashed #b000c8;background:rgba(176,0,200,.08);color:#d86ae6;font:500 1rem Roboto,sans-serif}
+.bonus-add:active{transform:translateY(2px)}
+.srcpick{display:grid;gap:8px;margin-bottom:14px}
+.srcpick button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:52px;padding:8px 14px;border-radius:12px;text-align:left;
+  border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font:500 .95rem Roboto,sans-serif}
+.srcpick button small{display:block;font-size:.75rem;color:var(--muted);font-weight:400}
+.srcpick button .r{font-weight:700;white-space:nowrap}
+.srcpick button .r.neg{color:var(--red)}
+.srcpick button.on{border-color:var(--accent);background:rgba(92,157,245,.14)}
+.srcpick button.on.b{border-color:#b000c8;background:rgba(176,0,200,.14)}
+.srcpick-l{display:block;font-size:.85rem;color:var(--muted);margin-bottom:6px}
+.srcpick-l.req{color:var(--red);font-weight:600}
+.srctag{display:inline-block;font-size:.7rem;font-weight:600;padding:1px 7px;border-radius:9px;margin-left:4px;background:rgba(92,157,245,.18);color:var(--accent)}
+.srctag.b{background:rgba(176,0,200,.2);color:#d86ae6}
 </style>
 </head>
 <body>
@@ -626,10 +668,14 @@ nav button[aria-current="page"]{color:var(--ink)!important}
       <button class="avbox hidden" id="avBox" data-goto="avoirs"><span>Mes avoirs aujourd’hui</span><b class="num" id="avBoxSum">0 F</b></button>
       <button class="antbox hidden" id="antBox" data-goto="anticipees"><span>Dépenses anticipées à reverser</span><b class="num" id="antBoxSum">0 F</b></button>
     </div>
+    <div id="srcWrap" class="hidden"><h2>Mes rubriques <span class="sub num" id="srcSum"></span></h2><div class="srcs" id="srcList"></div>
+      <button class="bonus-add" id="bonusAdd">🎁 Ajouter un bonus / une prime</button></div>
+    <div id="flatWrap">
     <h2>Encore à payer <span class="sub num" id="todoSum"></span></h2>
     <div class="list" id="todoList"></div>
     <h2>Déjà payé <span class="sub num" id="doneSum"></span></h2>
     <div class="list" id="doneList"></div>
+    </div>
   </section>
 
   <!-- Vue Dépenses -->
@@ -1203,7 +1249,93 @@ var db=null, userId=null, mode="local";
 var view="budget";
 
 function blank(){return {revenu:0,lignes:[],depenses:[],achats:[]}}
-function M(){if(!state[cur])state[cur]=blank();return state[cur]}
+function M(){if(!state[cur])state[cur]=blank();ensureSources(cur);return state[cur]}
+/* ---- Rubriques Salaire / Bonus (à partir de décembre 2026) ---- */
+var SRC_START="2026-12";
+function ensureSources(k){
+  var m=state[k]; if(!m||m.sources||k<SRC_START) return;
+  var pm=state[shift(k,-1)]||(loadLocal(shift(k,-1)),state[shift(k,-1)]), ps=pm&&pm.sources&&pm.sources.find(function(x){return x.type==="salaire"});
+  var sal={id:uid(),type:"salaire",nature:"Salaire",montant:m.revenu||(ps?ps.montant:0)||(pm?pm.revenu:0)||0};
+  m.sources=[sal];
+  m.lignes.forEach(function(l){if(!l.source)l.source=sal.id});
+  m.depenses.forEach(function(d){if(!d.source){var l=d.ligneId&&m.lignes.find(function(x){return x.id===d.ligneId});d.source=l?l.source:sal.id}});
+  save(k);
+}
+function srcFind(id){var r=null;Object.keys(state).some(function(k){var x=(state[k].sources||[]).find(function(s){return s.id===id});if(x){r={s:x,k:k};return true}});return r}
+function srcLabel(id,withMonth){var f=srcFind(id);if(!f)return"";var s=f.s;var n=s.type==="salaire"?"Salaire "+labelOf(f.k):"Bonus · "+s.nature;return n+(withMonth&&s.type!=="salaire"?" ("+labelOf(f.k)+")":"")}
+function srcStats(id){
+  var f=srcFind(id); if(!f) return {montant:0,budget:0,spent:0};
+  var budget=0,spent=0;
+  Object.keys(state).forEach(function(k){var m=state[k];
+    m.lignes.forEach(function(l){if(l.source===id){budget+=l.prevu;spent+=spentOn(m,l)}});
+    m.depenses.forEach(function(d){if(d.source===id&&!(d.ligneId&&m.lignes.some(function(x){return x.id===d.ligneId})))spent+=d.montant});
+  });
+  return {montant:f.s.montant||0,budget:budget,spent:spent};
+}
+function srcChoices(k){
+  var r=[]; [k,shift(k,-1)].forEach(function(mk){if(!state[mk])loadLocal(mk);ensureSources(mk);var m=state[mk];if(m&&m.sources)m.sources.forEach(function(s){r.push({s:s,k:mk})})});
+  return r;
+}
+function srcPickHTML(k,sel,label){
+  var ch=srcChoices(k); if(!ch.length) return "";
+  return '<span class="srcpick-l" id="fSrcL">'+(label||"Dans quel salaire ou bonus la puiser ?")+'</span><div class="srcpick" id="fSrc" data-v="'+(sel||"")+'">'+ch.map(function(c){
+    var st=srcStats(c.s.id), dispo=st.montant-st.spent, b=c.s.type!=="salaire";
+    return '<button type="button" data-src="'+c.s.id+'" class="'+(b?"b":"")+(c.s.id===sel?" on":"")+'"><span>'+(b?"🎁 ":"💼 ")+esc(b?c.s.nature:"Salaire")+'<small>'+labelOf(c.k)+'</small></span><span class="r num'+(dispo<0?" neg":"")+'">'+fmt(dispo)+' F dispo</span></button>'}).join("")+'</div>';
+}
+function bindSrcPick(onPick){
+  var w=$("fSrc"); if(!w) return;
+  w.addEventListener("click",function(e){var b=e.target.closest("[data-src]");if(!b)return;w.dataset.v=b.dataset.src;
+    w.querySelectorAll("button").forEach(function(x){x.classList.toggle("on",x===b)});FX.play("toggle");$("fSrcL").classList.remove("req");if(onPick)onPick(b.dataset.src)});
+}
+function srcPicked(){var w=$("fSrc");return w?w.dataset.v||"":null}
+function needSrc(){var v=srcPicked();if(v==="")
+  {$("fSrcL").classList.add("req");$("fSrcL").textContent="Choisissez le salaire ou le bonus à utiliser";Anim.burst("Indiquez dans quel salaire ou bonus puiser",{type:"err"});$("fSrc").scrollIntoView({behavior:"smooth",block:"center"});return true}return false}
+function editSource(id,type){
+  var m=M(), s=id?m.sources.find(function(x){return x.id===id}):null; type=s?s.type:type;
+  var bonus=type!=="salaire";
+  openSheet('<h3>'+(s?(bonus?"Modifier le bonus":"Salaire de "+labelOf(cur)):(bonus?"Nouveau bonus":"Salaire"))+'</h3>'+
+    (bonus?'<label class="field"><span>Nature</span><input id="fN" list="fNl" value="'+esc(s?s.nature:"")+'" placeholder="Ex. Prime de bilan, 13ème mois" required><datalist id="fNl"><option>Prime de bilan</option><option>13ème mois</option><option>14ème mois</option><option>Prime de rendement</option><option>Gratification</option></datalist></label>':'')+
+    '<label class="field"><span>Montant (F CFA)</span><input id="fA" inputmode="numeric" value="'+(s&&s.montant?fmt(s.montant):"")+'" required></label>'+
+    '<label class="field"><span>Reçu le (facultatif)</span><input id="fD" type="date" value="'+(s&&s.date?s.date:"")+'"></label>'+
+    (!s&&bonus?'<label class="switch"><input type="checkbox" id="fIn">Ajouter aussi l’entrée d’argent dans mes avoirs</label><label class="field"><span>Sur le compte</span><select id="fAcc">'+accOptions(A.salaire||lastAcc())+'</select></label>':'')+
+    (s?'<p class="note">Budgété : '+fmt(srcStats(s.id).budget)+' F · Dépensé : '+fmt(srcStats(s.id).spent)+' F</p>':''),
+  function(){
+    var a=parseAmt($("fA").value); if(!a){Anim.burst("Indiquez un montant.");return false}
+    var nat=bonus?$("fN").value.trim():"Salaire"; if(!nat){Anim.burst("Indiquez la nature du bonus.");return false}
+    var o=s||{id:uid(),type:type}; o.nature=nat;o.montant=a;o.date=$("fD").value||"";
+    if(!s) m.sources.push(o);
+    if(!s&&bonus&&$("fIn")&&$("fIn").checked){A.mouvements.push({id:uid(),type:"entree",montant:a,compte:$("fAcc").value,libelle:nat,date:o.date||today.toISOString().slice(0,10),bonus:o.id});A.init=true;saveA()}
+    setTimeout(function(){FX.confetti(innerWidth/2,innerHeight*.3,{n:bonus?40:20,spread:1.4});Anim.burst(s?"Rubrique mise à jour":bonus?"Bonus ajouté":"Salaire enregistré",{type:"ok",bounce:!s,sound:bonus&&!s?"fanfare":"coin",sub:"<b>"+fmt(a)+"</b> F · "+esc(nat)})},60);
+  }, s&&bonus?function(){
+    var sal=m.sources.find(function(x){return x.type==="salaire"});
+    m.lignes.forEach(function(l){if(l.source===s.id)l.source=sal?sal.id:""});
+    m.depenses.forEach(function(d){if(d.source===s.id)d.source=sal?sal.id:""});
+    m.sources=m.sources.filter(function(x){return x!==s});
+  }:null, "Bonus supprimé (ses lignes passent sur le salaire)");
+}
+function renderSources(m){
+  var on=!!m.sources; $("srcWrap").classList.toggle("hidden",!on); $("flatWrap").classList.toggle("hidden",on);
+  if(!on) return;
+  var tot=m.sources.reduce(function(a,s){return a+(s.montant||0)},0);
+  $("srcSum").textContent=fmt(tot)+" F";
+  var known={}; m.sources.forEach(function(s){known[s.id]=1});
+  var orphan=m.lignes.filter(function(l){return !known[l.source]});
+  var html=m.sources.map(function(s){
+    var st=srcStats(s.id), b=s.type!=="salaire", libre=st.montant-st.budget, reste=st.montant-st.spent;
+    var ls=m.lignes.filter(function(l){return l.source===s.id}), todo=ls.filter(function(l){return !l.paye}), done=ls.filter(function(l){return l.paye});
+    return '<div class="src'+(b?" bonus":"")+'" data-ak="up"><button class="src-h" data-srced="'+s.id+'"><div class="src-t">'+(b?"🎁 Bonus":"💼 Salaire")+'<span class="ed">Modifier ›</span></div>'+
+      (b?'<div class="src-n">'+esc(s.nature)+'</div>':'')+
+      '<div class="src-m num">'+fmt(st.montant)+'<small>F CFA</small></div>'+
+      '<div class="src-k"><div><span>Budgété</span><b class="num">'+fmt(st.budget)+'</b></div><div><span>Dépensé</span><b class="num">'+fmt(st.spent)+'</b></div><div><span>'+(libre<0?"Sur-budgété":"Non alloué")+'</span><b class="num '+(libre<0?"neg":"pos")+'">'+fmt(Math.abs(libre))+'</b></div></div>'+
+      gaugeHTML("src:"+s.id,st.spent,st.montant,false,true)+'</button>'+
+      (todo.length?'<div class="src-sub">Encore à payer · '+fmt(todo.reduce(function(a,l){return a+l.prevu},0))+' F</div><div class="list">'+todo.map(function(l){return rowHTML(m,l)}).join("")+'</div>':'')+
+      (done.length?'<div class="src-sub">Déjà payé · '+fmt(done.reduce(function(a,l){return a+l.prevu},0))+' F</div><div class="list">'+done.map(function(l){return rowHTML(m,l)}).join("")+'</div>':'')+
+      (!ls.length?'<div class="empty">Aucune dépense prévue. Reste à répartir : '+fmt(reste)+' F</div>':'')+
+      '<button class="src-add" data-srcadd="'+s.id+'"><b>+</b> Nouvelle dépense</button></div>';
+  }).join("");
+  if(orphan.length) html+='<div class="src"><div class="src-h"><div class="src-t">Sans rubrique</div></div><div class="list">'+orphan.map(function(l){return rowHTML(m,l)}).join("")+'</div></div>';
+  $("srcList").innerHTML=html;
+}
 
 /* ---------- Calculs ---------- */
 function depOn(m,l){return m.depenses.filter(function(d){return d.ligneId===l.id}).reduce(function(a,d){return a+d.montant},0)}
@@ -1382,7 +1514,7 @@ function salaryIn(){
     var acc=$("fFrom").value;
     A.mouvements.push({id:uid(),type:"entree",montant:a,compte:acc,libelle:"Salaire",date:$("fD").value||todayStr,salaire:true});
     A.salaire=acc; A.init=true; saveA();
-    if($("fRv").checked){m.revenu=a}
+    if($("fRv").checked){m.revenu=a;if(m.sources){var ss=m.sources.find(function(x){return x.type==="salaire"});if(ss){ss.montant=a;ss.date=$("fD").value||""}}}
     var nRev=0, sum=0;
     if($("fRb")&&$("fRb").checked){var now=new Date().toISOString(),keys={};
       allAnt().forEach(function(x){if(!x.d.reverse){x.d.reverse=true;x.d.dateReverse=now;x.d.revDe=acc;keys[x.k]=1;nRev++;sum+=x.d.montant}});
@@ -1409,7 +1541,10 @@ function renderDash(m,t){
   FX.count($("kSpent"),t.spent,"<small>F</small>");
   var left=t.plan-t.paid; FX.count($("kLeft"),Math.abs(left),"<small>F</small>");
   $("kLeftBox").classList.toggle("neg",left<0); $("kLeftBox").querySelector("span").textContent=left<0?"Budget dépassé de":"Reste à dépenser";
-  if(m.revenu){FX.count($("kInc"),m.revenu,"<small>F</small>");$("kIncHint").textContent="Après budget : "+fmt(m.revenu-t.plan-t.extra)+" F"}
+  var inc=m.sources?m.sources.reduce(function(a,x){return a+(x.montant||0)},0):m.revenu;
+  $("kInc").previousElementSibling.textContent=m.sources?"Salaire + bonus":"Revenus reçus";
+  if(inc){FX.count($("kInc"),inc,"<small>F</small>");$("kIncHint").textContent="Après budget : "+fmt(inc-t.plan-t.extra)+" F";}
+  else if(m.revenu){FX.count($("kInc"),m.revenu,"<small>F</small>");$("kIncHint").textContent="Après budget : "+fmt(m.revenu-t.plan-t.extra)+" F"}
   else{$("kInc").textContent="—";$("kIncHint").textContent="Via « Salaire reçu » ›"}
   // barres par catégorie
   var by=catStats(m), cats=Object.keys(by).sort(function(a,b){return Math.max(by[b].p,by[b].s)-Math.max(by[a].p,by[a].s)});
@@ -1464,6 +1599,7 @@ function render(){
   $("monthLabel").textContent=labelOf(cur);
   renderDash(m,t);
 
+  renderSources(m);
   // Lignes
   var todo=m.lignes.filter(function(l){return !l.paye}), done=m.lignes.filter(function(l){return l.paye});
   $("todoSum").textContent=fmt(todo.reduce(function(a,l){return a+l.prevu},0))+" F";
@@ -1477,7 +1613,7 @@ function render(){
   $("depList").innerHTML=deps.length?deps.map(function(d){
     var l=d.ligneId&&m.lignes.find(function(x){return x.id===d.ligneId});
     var dt=d.date?new Date(d.date+"T12:00").toLocaleDateString("fr-FR",{day:"numeric",month:"short"}):"";
-    return '<div class="row dep" data-ak="right"><button class="main" data-dep="'+d.id+'"><div class="name">'+esc(d.libelle||"Dépense")+'</div><div class="meta">'+esc(dt)+' · '+(l?esc(l.libelle):"Hors budget")+(d.compte?' · '+esc(accName(d.compte)):'')+'</div></button><div class="amt num">'+fmt(d.montant)+'</div>'+
+    return '<div class="row dep" data-ak="right"><button class="main" data-dep="'+d.id+'"><div class="name">'+esc(d.libelle||"Dépense")+'</div><div class="meta">'+esc(dt)+' · '+(l?esc(l.libelle):"Hors budget")+(d.compte?' · '+esc(accName(d.compte)):'')+(d.source&&srcFind(d.source)?' <span class="srctag'+(srcFind(d.source).s.type!=="salaire"?" b":"")+'">'+esc(srcFind(d.source).s.type==="salaire"?"Salaire":srcFind(d.source).s.nature)+'</span>':'')+'</div></button><div class="amt num">'+fmt(d.montant)+'</div>'+
       '<div class="dep-foot">'+antChip(d,"data-antd",d.id)+'</div></div>';
   }).join(""):'<div class="empty">Aucune dépense notée. Touchez + pour en ajouter une.</div>';
 
@@ -1591,7 +1727,7 @@ function lineDetail(id){
   m.achats.filter(function(a){return (a.cat||"")===(l.cat||"")&&!a.reporte}).forEach(function(a){up.push(['🛒',a.libelle,'Achat à prévoir pour '+labelOf(nk),a.montant])});
   var upH=up.map(function(u){return '<div class="row"><span class="up-ic">'+u[0]+'</span><div class="main"><div class="name">'+esc(u[1])+'</div><div class="meta">'+esc(u[2])+'</div></div><div class="amt num">'+fmt(u[3])+'</div></div>'}).join("");
   openPanel(
-    '<div class="dt-cat">'+esc(l.cat||"Autre")+(l.compte?' · '+esc(accName(l.compte)):'')+(l.recurrent===false?' · ponctuel':'')+'</div>'+
+    '<div class="dt-cat">'+(l.source&&srcFind(l.source)?esc(srcLabel(l.source))+' · ':'')+esc(l.cat||"Autre")+(l.compte?' · '+esc(accName(l.compte)):'')+(l.recurrent===false?' · ponctuel':'')+'</div>'+
     '<h3 style="margin:2px 0 6px">'+esc(l.libelle)+'</h3>'+
     '<div class="dt-lbl">'+(l.paye?"Ligne payée":reste>=0?"Il reste":"Dépassé de")+'</div>'+
     '<div class="dt-big num'+(reste<0?" neg":"")+'">'+fmt(l.paye?s:Math.abs(reste))+'<small>F CFA</small></div>'+
@@ -1622,12 +1758,15 @@ function openSheet(html,onSave,onDelete,delMsg){
   var f=form.querySelector("input");
   if(f&&!f.value) setTimeout(function(){f.focus()},60);
 }
-function editLine(id){
-  var m=M(), l=id?m.lignes.find(function(x){return x.id===id}):null;
+function editLine(id,preSrc){
+  var m=M(), l=id?m.lignes.find(function(x){return x.id===id}):null, preSrcMonth=cur;
+  setTimeout(function(){bindSrcPick();var fm=$("fM");if(fm)fm.addEventListener("change",function(){var k=fm.value;if(!state[k])loadLocal(k);if(!state[k]&&k>=SRC_START)state[k]=blank();ensureSources(k);
+    $("fSrcBox").innerHTML=srcPickHTML(k,"","Dans quelle rubrique (salaire ou bonus) ?");bindSrcPick()})},0);
   setTimeout(function(){var c=$("fC"),v=$("fVers");if(!c||!v)return;c.addEventListener("change",function(){if(c.value==="Épargne"&&!v.value){var e=A.comptes.find(function(x){return x.type==="epargne"});if(e)v.value=e.id}})},0);
   var mOpts="";for(var mi=-1;mi<=6;mi++){var mk0=shift(cur,mi);mOpts+='<option value="'+mk0+'"'+(mi===0?" selected":"")+'>'+labelOf(mk0)+'</option>'}
   openSheet('<h3>'+(l?"Modifier la ligne":"Nouvelle ligne de budget")+'</h3>'+
     (l?'':'<label class="field"><span>Pour quel mois ?</span><select id="fM">'+mOpts+'</select></label>')+
+    '<div id="fSrcBox">'+srcPickHTML(l?cur:(preSrcMonth||cur),l?l.source:(preSrc||""),"Dans quelle rubrique (salaire ou bonus) ?")+'</div>'+
     '<label class="field"><span>Libellé</span><input id="fL" value="'+esc(l?l.libelle:"")+'" required></label>'+
     '<label class="field"><span>Montant prévu (F CFA)</span><input id="fA" inputmode="numeric" value="'+(l?fmt(l.prevu):"")+'" required></label>'+
     '<label class="field"><span>Catégorie</span><select id="fC">'+catOptions(l?l.cat:"Autre")+'</select></label>'+
@@ -1638,8 +1777,10 @@ function editLine(id){
   function(){
     var lib=$("fL").value.trim(), a=parseAmt($("fA").value);
     if(!lib){toast("Indiquez un libellé.");return false}
+    if(needSrc()) return false;
     var o=l||{id:uid()}; o.libelle=lib;o.prevu=a;o.cat=$("fC").value;o.recurrent=$("fR").checked;var wasP=!!o.paye;o.paye=$("fP").checked;
-    o.compte=$("fAcc").value;o.vers=$("fVers").value;if(o.vers===o.compte)o.vers="";if(o.paye&&!wasP)o.datePaye=today.toISOString().slice(0,10);
+    o.compte=$("fAcc").value;o.vers=$("fVers").value;if(o.vers===o.compte)o.vers="";
+    var ps=srcPicked(); if(ps!==null){var oldS=o.source;o.source=ps;if(l&&oldS!==ps)m.depenses.forEach(function(d){if(d.ligneId===o.id&&d.source===oldS)d.source=ps})}if(o.paye&&!wasP)o.datePaye=today.toISOString().slice(0,10);
     var tk=l?cur:($("fM").value||cur);
     if(!l){
       if(tk===cur) m.lignes.push(o);
@@ -1652,7 +1793,9 @@ function editDep(id,preAnt){
   var m=M(), d=id?m.depenses.find(function(x){return x.id===id}):null;
   var opts='<option value="">Hors budget</option>'+m.lignes.map(function(l){return '<option value="'+l.id+'"'+(d&&d.ligneId===l.id?" selected":"")+'>'+esc(l.libelle)+'</option>'}).join("");
   var todayStr=keyOf(today)===cur?today.toISOString().slice(0,10):cur+"-01";
+  setTimeout(function(){bindSrcPick();var g=$("fG");if(g)g.addEventListener("change",function(){var ll=m.lignes.find(function(x){return x.id===g.value});var w=$("fSrc");if(ll&&ll.source&&w){var bb=w.querySelector('[data-src="'+ll.source+'"]');if(bb)bb.click()}})},0);
   openSheet('<h3>'+(d?"Modifier la dépense":"Nouvelle dépense")+'</h3>'+
+    srcPickHTML(cur,d?(d.source||""):"")+
     '<label class="field"><span>Libellé</span><input id="fL" value="'+esc(d?d.libelle:"")+'"></label>'+
     '<label class="field"><span>Montant (F CFA)</span><input id="fA" inputmode="numeric" value="'+(d?fmt(d.montant):"")+'" required></label>'+
     '<label class="field"><span>Imputer sur</span><select id="fG">'+opts+'</select></label>'+
@@ -1662,7 +1805,8 @@ function editDep(id,preAnt){
     '<label class="switch ant"><input type="checkbox" id="fAnt"'+((d?d.anticipee:preAnt)?' checked':'')+'><span>Dépense anticipée<small>À reverser dès le virement du salaire</small></span></label>',
   function(){
     var a=parseAmt($("fA").value); if(!a){toast("Indiquez un montant.");return false}
-    var o=d||{id:uid()}; o.libelle=$("fL").value.trim();o.montant=a;o.ligneId=$("fG").value||null;o.cat=$("fC").value;o.date=$("fD").value;o.compte=$("fAcc").value;if(o.compte)lsSet("budget:lastAcc",o.compte);
+    if(needSrc()) return false;
+    var o=d||{id:uid()}; var ps0=srcPicked(); if(ps0!==null)o.source=ps0; o.libelle=$("fL").value.trim();o.montant=a;o.ligneId=$("fG").value||null;o.cat=$("fC").value;o.date=$("fD").value;o.compte=$("fAcc").value;if(o.compte)lsSet("budget:lastAcc",o.compte);
     var wasAnt=!!o.anticipee; o.anticipee=$("fAnt").checked; if(!o.anticipee||!wasAnt){o.reverse=false;o.dateReverse=null}
     if(!o.libelle){var l=m.lignes.find(function(x){return x.id===o.ligneId});o.libelle=l?l.libelle:"Dépense"}
     if(!d) m.depenses.push(o);
@@ -1691,6 +1835,7 @@ function quickSpend(id){
   openSheet('<h3>Dépense sur « '+esc(l.libelle)+' »</h3>'+
     (l.paye?'<p class="note" style="margin:-6px 0 8px">Cette ligne est cochée « payé » : en notant une dépense, elle repasse en suivi au fil du mois.</p>':'')+
     '<p class="note" style="margin:-6px 0 12px">'+(l.paye?'Budget : '+fmt(l.prevu)+' F.':reste>=0?'Il reste '+fmt(reste)+' F sur '+fmt(l.prevu)+' F.':'Déjà dépassé de '+fmt(-reste)+' F.')+'</p>'+
+    srcPickHTML(cur,l.source||"")+
     '<label class="field"><span>Montant dépensé (F CFA)</span><input id="fA" inputmode="numeric" required></label>'+
     '<label class="field"><span>Détail (facultatif)</span><input id="fL" placeholder="'+esc(l.libelle)+'"></label>'+
     '<label class="field"><span>Date</span><input id="fD" type="date" value="'+todayStr+'"></label>'+
@@ -1698,12 +1843,13 @@ function quickSpend(id){
     '<label class="switch ant"><input type="checkbox" id="fAnt"><span>Dépense anticipée<small>À reverser dès le virement du salaire</small></span></label>',
   function(){
     var a=parseAmt($("fA").value); if(!a){Anim.burst("Indiquez un montant.");return false}
+    if(needSrc()) return false;
     var acc=$("fAcc").value; if(acc)lsSet("budget:lastAcc",acc);
-    m.depenses.push({id:uid(),libelle:$("fL").value.trim()||l.libelle,montant:a,ligneId:l.id,cat:l.cat,date:$("fD").value,compte:acc,anticipee:$("fAnt").checked,reverse:false});
+    m.depenses.push({id:uid(),source:srcPicked()||l.source||"",libelle:$("fL").value.trim()||l.libelle,montant:a,ligneId:l.id,cat:l.cat,date:$("fD").value,compte:acc,anticipee:$("fAnt").checked,reverse:false});
     l.paye=false;
     afterSpend(l.id,a);
   });
-  setTimeout(function(){var f=$("fA");if(f)f.focus()},80);
+  setTimeout(function(){bindSrcPick();var f=$("fA");if(f)f.focus()},80);
 }
 function afterSpend(ligneId,a){
   var m=M(), l=ligneId&&m.lignes.find(function(x){return x.id===ligneId});
@@ -1829,8 +1975,10 @@ document.addEventListener("visibilitychange",function(){
 
 /* ---------- Actions ---------- */
 document.addEventListener("click",function(e){
-  var t=e.target.closest("[data-chk],[data-sp],[data-antd],[data-antl],[data-rev],[data-goto],[data-acc],[data-mv],[data-tcat],[data-ln],[data-dep],[data-ach],nav button");
+  var t=e.target.closest("[data-srced],[data-srcadd],[data-chk],[data-sp],[data-antd],[data-antl],[data-rev],[data-goto],[data-acc],[data-mv],[data-tcat],[data-ln],[data-dep],[data-ach],nav button");
   if(!t) return;
+  if(t.dataset.srced){editSource(t.dataset.srced);return}
+  if(t.dataset.srcadd){editLine(null,t.dataset.srcadd);return}
   if(t.dataset.chk){var l=M().lignes.find(function(x){return x.id===t.dataset.chk});if(l){var c=FX.centerOf(t);l.paye=!l.paye;justId=l.id;
       if(l.paye){l.datePaye=today.toISOString().slice(0,10);if(!l.compte&&A.init)l.compte=lineAcc();if(!l.vers&&l.cat==="Épargne"&&A.init){var ep=A.comptes.find(function(x){return x.type==="epargne"&&x.id!==l.compte});if(ep)l.vers=ep.id}}
       commit();
@@ -1915,10 +2063,13 @@ $("prepareNext").onclick=function(){
     if(!state[nk]){
       state[nk]=blank(); created=true;
       state[nk].revenu=m.revenu||0;
-      m.lignes.forEach(function(l){if(l.recurrent!==false) state[nk].lignes.push({id:uid(),libelle:l.libelle,prevu:l.prevu,cat:l.cat,recurrent:true,paye:false})});
+      var nsal=null;
+      if(nk>=SRC_START){var os=(m.sources||[]).find(function(x){return x.type==="salaire"});nsal={id:uid(),type:"salaire",nature:"Salaire",montant:os?os.montant:(m.revenu||0)};state[nk].sources=[nsal]}
+      m.lignes.forEach(function(l){if(l.recurrent!==false) state[nk].lignes.push({id:uid(),libelle:l.libelle,prevu:l.prevu,cat:l.cat,recurrent:true,paye:false,source:nsal?nsal.id:undefined,compte:l.compte||"",vers:l.vers||""})});
     }
     var n=0;
-    m.achats.forEach(function(a){if(!a.reporte){state[nk].lignes.push({id:uid(),libelle:a.libelle,prevu:a.montant,cat:a.cat,recurrent:false,paye:false});a.reporte=true;n++}});
+    ensureSources(nk); var ns=(state[nk].sources||[]).find(function(x){return x.type==="salaire"});
+    m.achats.forEach(function(a){if(!a.reporte){state[nk].lignes.push({id:uid(),libelle:a.libelle,prevu:a.montant,cat:a.cat,recurrent:false,paye:false,source:ns?ns.id:undefined});a.reporte=true;n++}});
     save(cur); save(nk);
     view="budget"; showView("budget");
     go(nk);
@@ -1926,6 +2077,7 @@ $("prepareNext").onclick=function(){
   });
 };
 $("avSalary").onclick=salaryIn;
+$("bonusAdd").onclick=function(){editSource(null,"bonus")};
 $("avTransfer").onclick=function(){editMove("virement")};
 $("avIn").onclick=function(){editMove("entree")};
 $("avOut").onclick=function(){editMove("sortie")};
